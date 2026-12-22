@@ -1,5 +1,7 @@
 # Java API test suite
 
+![Java](https://img.shields.io/badge/Java_21-0D1117?style=flat-square&logo=openjdk&logoColor=00E5FF) ![JUnit](https://img.shields.io/badge/JUnit_5-0D1117?style=flat-square&logo=junit5&logoColor=00E5FF) ![REST](https://img.shields.io/badge/REST_API-0D1117?style=flat-square) ![tests](https://img.shields.io/badge/tests-7_passed-0D1117?style=flat-square)
+
 REST API tests written in **Java 21** with **JUnit 5** and **Jackson**, run against a live public API. No mocking, no recorded fixtures: every assertion made a real HTTP request.
 
 - Target: `https://jsonplaceholder.typicode.com`
