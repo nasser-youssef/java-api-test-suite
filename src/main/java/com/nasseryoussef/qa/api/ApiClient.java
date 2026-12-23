@@ -54,6 +54,16 @@ public class ApiClient {
         return send(request);
     }
 
+    public HttpResponse<String> delete(String path) {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + path))
+                .timeout(Duration.ofSeconds(15))
+                .header("Accept", "application/json")
+                .DELETE()
+                .build();
+        return send(request);
+    }
+
     private HttpResponse<String> send(HttpRequest request) {
         try {
             return http.send(request, HttpResponse.BodyHandlers.ofString());

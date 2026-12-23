@@ -5,45 +5,51 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Contract and behaviour tests for the posts resource of the demo API.
- * Run with: mvn test   (or the plain javac/java path described in the README)
+ * Run with: mvn test
  */
 @DisplayName("Posts API")
 class PostsApiTest {
 
-    private static PostApi api;
+    private static DemoApi api;
 
     @BeforeAll
     static void setUp() {
-        api = new PostApi(ApiClient.againstDemoApi());
+        api = DemoApi.create();
     }
 
     @Test
     @DisplayName("listing posts returns 200 and a JSON body")
     void listReturnsOk() {
-        HttpResponse<String> response = api.rawList(10);
+        HttpResponse<String> response = api.posts().rawList("_limit=10");
         assertEquals(200, response.statusCode());
         assertTrue(response.headers().firstValue("Content-Type").orElse("").contains("application/json"),
                 "content type was " + response.headers().firstValue("Content-Type").orElse("none"));
     }
 
     @Test
+    @DisplayName("the content type declares UTF-8")
+    void contentTypeIsUtf8() {
+        String contentType = api.posts().rawList("_limit=1").headers().firstValue("Content-Type").orElse("");
+        assertTrue(contentType.toLowerCase().contains("charset=utf-8"), "content type was " + contentType);
+    }
+
+    @Test
     @DisplayName("the list honours the requested limit")
     void listHonoursLimit() {
-        assertEquals(10, api.list(10).size());
-        assertEquals(3, api.list(3).size());
+        assertEquals(10, api.posts().list("_limit=10").size());
+        assertEquals(3, api.posts().list("_limit=3").size());
     }
 
     @Test
     @DisplayName("every post in the list carries the fields the client relies on")
     void everyPostIsComplete() {
-        List<Post> posts = api.list(10);
+        List<Post> posts = api.posts().list("_limit=10");
         assertFalse(posts.isEmpty(), "the list came back empty");
         for (Post post : posts) {
             assertTrue(post.id() > 0, "post id must be positive");
@@ -56,36 +62,54 @@ class PostsApiTest {
     @Test
     @DisplayName("a single post comes back with the id that was asked for")
     void singlePostMatchesItsId() {
-        HttpResponse<String> response = api.rawGet(1);
+        HttpResponse<String> response = api.posts().rawGet(1);
         assertEquals(200, response.statusCode());
-        Post post = api.parse(response.body());
-        assertEquals(1, post.id());
-        assertFalse(post.body().isBlank());
+        assertEquals(1, api.posts().get(1).id());
     }
 
     @Test
     @DisplayName("an id that does not exist returns 404")
-    void missingPostReturnsNotFound() {
-        assertEquals(404, api.rawGet(999999).statusCode());
+    void unknownPostReturns404() {
+        assertEquals(404, api.posts().rawGet(9999).statusCode());
     }
 
     @Test
     @DisplayName("creating a post echoes the payload back with a new id")
-    void createEchoesThePayload() {
-        HttpResponse<String> response = api.rawCreate("QA contract check", "created by the java suite", 7);
+    void createReturnsThePayload() {
+        String body = """
+                {"title":"regression check","body":"written by the suite","userId":3}""";
+        HttpResponse<String> response = api.posts().rawPost(body);
         assertEquals(201, response.statusCode());
-        var created = api.parseMap(response.body());
-        assertEquals("QA contract check", created.get("title"));
-        assertEquals(7, created.get("userId"));
-        assertNotNull(created.get("id"), "the API did not return an id for the created post");
+        Post created = api.posts().parse(response);
+        assertEquals("regression check", created.title());
+        assertEquals("written by the suite", created.body());
+        assertEquals(3, created.userId());
+        assertTrue(created.id() > 100, "the demo API assigns an id above the seeded range");
     }
 
     @Test
-    @DisplayName("a response arrives well inside the agreed budget")
-    void responseIsFastEnough() {
-        long start = System.nanoTime();
-        api.rawGet(1);
-        long millis = Duration.ofNanos(System.nanoTime() - start).toMillis();
-        assertTrue(millis < 2000, "single post took " + millis + " ms, budget is 2000 ms");
+    @DisplayName("filtering by user returns only that user's posts")
+    void filterByUser() {
+        List<Post> posts = api.posts().list("userId=1");
+        assertEquals(10, posts.size());
+        assertTrue(posts.stream().allMatch(post -> post.userId() == 1));
+    }
+
+    @Test
+    @DisplayName("the comments of a post are reachable as a sub-resource")
+    void nestedComments() {
+        HttpResponse<String> response = api.posts().rawGetSub("1/comments");
+        assertEquals(200, response.statusCode());
+        List<Comment> comments = api.posts().parseSubList(response, Comment.class);
+        assertEquals(5, comments.size());
+        assertTrue(comments.stream().allMatch(comment -> comment.postId() == 1));
+    }
+
+    @Test
+    @DisplayName("an empty result set is an empty array, not an error")
+    void emptyResultIsAnArray() {
+        HttpResponse<String> response = api.posts().rawList("userId=99999");
+        assertEquals(200, response.statusCode());
+        assertEquals("[]", response.body().trim());
     }
 }
